@@ -24,6 +24,11 @@ Resources:
     Type: AWS::S3::Bucket
     Properties:
       BucketName: !Join ["", [dustintoff.com, !Ref StackNameSuffix]]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
   DustinToffComBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -39,7 +44,10 @@ Resources:
               - !Join ["", [!GetAtt DustinToffComBucket.Arn, "/*"]]
               - !GetAtt DustinToffComBucket.Arn
             Principal:
-              CanonicalUser: !GetAtt CloudFrontOriginAccessIdentity.S3CanonicalUserId
+              Service: cloudfront.amazonaws.com
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}"
 
   # Deployment
   S3UploadLambdaLayer:
@@ -73,15 +81,9 @@ Resources:
         Origins:
           - DomainName: !GetAtt DustinToffComBucket.DomainName
             Id: S3
+            OriginAccessControlId: !GetAtt CloudFrontOriginAccessControl.Id
             S3OriginConfig:
-              OriginAccessIdentity:
-                !Join [
-                  "",
-                  [
-                    "origin-access-identity/cloudfront/",
-                    !Ref CloudFrontOriginAccessIdentity,
-                  ],
-                ]
+              OriginAccessIdentity: ""
         Enabled: true
         DefaultRootObject: "index.html"
         CustomErrorResponses:
@@ -102,11 +104,14 @@ Resources:
           AcmCertificateArn: !Ref DustinToffComCertificate
           MinimumProtocolVersion: TLSv1.2_2021
           SslSupportMethod: sni-only
-  CloudFrontOriginAccessIdentity:
-    Type: AWS::CloudFront::CloudFrontOriginAccessIdentity
+  CloudFrontOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
     Properties:
-      CloudFrontOriginAccessIdentityConfig:
-        Comment: dustintoff.com
+      OriginAccessControlConfig:
+        Name: dustintoff.com
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
 
   # Certificate
   DustinToffComCertificate:
