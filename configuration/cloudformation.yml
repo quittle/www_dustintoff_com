@@ -94,11 +94,7 @@ Resources:
         DefaultCacheBehavior:
           TargetOriginId: S3
           SmoothStreaming: false
-          Compress: true
-          ForwardedValues:
-            QueryString: false
-            Cookies:
-              Forward: none
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
           ViewerProtocolPolicy: redirect-to-https
         HttpVersion: http2and3
         PriceClass: PriceClass_100
