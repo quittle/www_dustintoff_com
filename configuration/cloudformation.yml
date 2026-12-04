@@ -193,3 +193,42 @@ Resources:
       TTL: 300
       ResourceRecords:
         - '"v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm+fTmJCFPPzUt4vSrsFkFyiZ64c4KniZJgfgl6GVbpNkzeYeXRgmIvVzilKFPhcZPF44e4EZjSBt2ApJmw3Wka4ozneAA9jqUt/tHEesWh7tPUTTF38zrj7pzhHdvRdLjAxLfncNz1" "asMcCDNV8qVDJ1d9hMpj/lWqGSaqUYdIH/Cx/oDxL2frmpRMO5kqQLQfpg7OZLPtc+P3hJRaCdk/eXh+a0LCRGchbEGvpwIx+N7zEgBkmwUgSF2TuMjyUBQYmjC0dkYivppeeBD8nc283rpo9SF+I1Y95xX+B1GGn3YCx9YW7Emm/mbCmQ4/l7YklWuc24OGpCwQHhOE" "L3owIDAQAB"'
+  ZohoMailRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: !Ref RootDomain
+      Type: MX
+      TTL: 300
+      ResourceRecords:
+        - 10 mx.zoho.com
+        - 20 mx2.zoho.com
+        - 50 mx3.zoho.com
+  ApexTxtRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: !Ref RootDomain
+      Type: TXT
+      TTL: 300
+      ResourceRecords:
+        - '"google-site-verification=piRYbW7FS3RjU9nhRzRxBhdx5wUQ_eh8jiSCluueqhM"'
+        - '"v=spf1 include:zohomail.com -all"'
+  SesMailFromMxRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: !Sub "mail.${RootDomain}"
+      Type: MX
+      TTL: 300
+      ResourceRecords:
+        - 10 feedback-smtp.us-east-1.amazonses.com
+  SesMailFromTxtRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DomainHostedZoneId
+      Name: !Sub "mail.${RootDomain}"
+      Type: TXT
+      TTL: 300
+      ResourceRecords:
+        - '"v=spf1 include:amazonses.com -all"'
