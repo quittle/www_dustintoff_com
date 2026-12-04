@@ -24,5 +24,8 @@
     "metadata": {
       "Cache-Control": "max-age=600"
     }
+  },
+  "**/*.txt": {
+    "contentType": "text/plain"
   }
 }
