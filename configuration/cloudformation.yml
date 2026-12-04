@@ -57,6 +57,9 @@ Resources:
   S3UploadLambda:
     Type: AWS::Serverless::Function
     Properties:
+      Description: Uploads dustintoff.com website files to S3 for deployment.
+      Tags:
+        Name: dustintoff.com
       Layers: [!Ref S3UploadLambdaLayer]
       CodeUri: "../dist"
       Handler: s3-upload-custom-resource.handler
@@ -77,7 +80,11 @@ Resources:
   CloudFrontDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
+      Tags:
+        - Key: Name
+          Value: dustintoff.com
       DistributionConfig:
+        Comment: dustintoff.com website
         Origins:
           - DomainName: !GetAtt DustinToffComBucket.DomainName
             Id: S3
@@ -109,6 +116,7 @@ Resources:
     Properties:
       OriginAccessControlConfig:
         Name: dustintoff.com
+        Description: dustintoff.com website origin access control
         OriginAccessControlOriginType: s3
         SigningBehavior: always
         SigningProtocol: sigv4
