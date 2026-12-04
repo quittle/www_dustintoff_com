@@ -17,6 +17,10 @@ Parameters:
   WwwDomain:
     Type: String
     Default: "www.dustintoff.com"
+  DoloffHostedZoneId:
+    Type: String
+    Description: The fixed hosted zone id that managed the domain dustindoloff.com in Route 53
+    Default: ZI6LG8YY6EQ5M
 
 Resources:
   # Bucket
@@ -241,3 +245,116 @@ Resources:
       TTL: 300
       ResourceRecords:
         - '"v=DMARC1; adkim=s; aspf=r; p=reject; sp=reject"'
+
+  # MTA-STS policy hosting for dustindoloff.com (no site stack of its own)
+  MtaStsDoloffBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Join ["", [mta-sts.dustindoloff.com, !Ref StackNameSuffix]]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+  MtaStsDoloffBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MtaStsDoloffBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Action:
+              - s3:GetObject
+              - s3:ListBucket
+            Effect: Allow
+            Resource:
+              - !Join ["", [!GetAtt MtaStsDoloffBucket.Arn, "/*"]]
+              - !GetAtt MtaStsDoloffBucket.Arn
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${MtaStsDoloffDistribution}"
+  MtaStsDoloffUploadLambda:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName:
+        !Join ["", [DustindoloffMtaStsUploadLambda, !Ref StackNameSuffix]]
+      Description: Uploads the dustindoloff.com MTA-STS policy file to S3 for deployment.
+      Layers: [!Ref S3UploadLambdaLayer]
+      CodeUri: "mta-sts-dustindoloff"
+      Handler: s3-upload-custom-resource.handler
+      MemorySize: 10240
+      Timeout: 180
+      Runtime: nodejs26.x
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref MtaStsDoloffBucket
+  DeployMtaStsDoloffPolicy:
+    Type: Custom::UploadFilesToS3
+    Properties:
+      ServiceToken: !GetAtt MtaStsDoloffUploadLambda.Arn
+      BucketName: !Ref MtaStsDoloffBucket
+      ContentVersion: !Ref DeploymentContentVersion
+  MtaStsDoloffDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      Tags:
+        - Key: Name
+          Value: mta-sts.dustindoloff.com
+      DistributionConfig:
+        Comment: mta-sts.dustindoloff.com MTA-STS policy
+        Origins:
+          - DomainName: !GetAtt MtaStsDoloffBucket.DomainName
+            Id: S3
+            OriginAccessControlId: !GetAtt MtaStsDoloffOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        Enabled: true
+        Aliases:
+          - mta-sts.dustindoloff.com
+        DefaultCacheBehavior:
+          TargetOriginId: S3
+          SmoothStreaming: false
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ViewerProtocolPolicy: redirect-to-https
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          AcmCertificateArn: !Ref MtaStsDoloffCertificate
+          MinimumProtocolVersion: TLSv1.2_2021
+          SslSupportMethod: sni-only
+  MtaStsDoloffOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: mta-sts.dustindoloff.com
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  MtaStsDoloffCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: mta-sts.dustindoloff.com
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: mta-sts.dustindoloff.com
+          HostedZoneId: !Ref DoloffHostedZoneId
+  MtaStsDoloffDomainName:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DoloffHostedZoneId
+      Name: mta-sts.dustindoloff.com
+      Type: A
+      AliasTarget:
+        HostedZoneId: Z2FDTNDATAQYW2
+        DNSName: !GetAtt MtaStsDoloffDistribution.DomainName
+  MtaStsDoloffRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref DoloffHostedZoneId
+      Name: _mta-sts.dustindoloff.com
+      Type: TXT
+      TTL: 300
+      ResourceRecords:
+        - '"v=STSv1; id=20261204174401"'
