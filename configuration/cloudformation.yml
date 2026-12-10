@@ -27,19 +27,42 @@ Parameters:
     Type: String
     Default: "ZI6LG8YY6EQ5M"
 
+Metadata:
+  com.aws.cloudformation.Context:
+    arch: "Static site: CloudFront (OAC) -> private S3 bucket; the s3-upload Lambda syncs dist/ into the bucket on deploy; ACM certificate for dustintoff.com, its wildcard, and mta-sts.dustindoloff.com; Route 53 alias records for apex/www and the mta-sts hostnames, mail records for Zoho (MX, DKIM) and SES (verification, DKIM, MAIL FROM) plus SPF, DMARC, and MTA-STS, and DNSSEC signed by a KMS key"
+
 Resources:
   # Bucket
   DustinToffComBucket:
     Type: AWS::S3::Bucket
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Private website bucket; only CloudFront (via OAC) can read it. Also serves /.well-known/mta-sts.txt through the mta-sts aliases"
+        must:
+          - "Public access stays blocked; reads go through CloudFront only"
+        mutable: change-with-constraints
+        mutability:
+          BucketName: must-never-change
     Properties:
-      BucketName: !Join ["", [dustintoff.com, !Ref StackNameSuffix]]
+      BucketName: !Sub "dustintoff.com${StackNameSuffix}"
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
+      Tags:
+        - Key: Name
+          Value: dustintoff.com
   DustinToffComBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Allows only this site's CloudFront distribution to read the bucket"
+        must:
+          - "SourceArn stays scoped to CloudFrontDistribution"
+        mutable: change-with-constraints
+        mutability:
+          Bucket: must-never-change
     Properties:
       Bucket: !Ref DustinToffComBucket
       PolicyDocument:
@@ -50,7 +73,7 @@ Resources:
               - s3:ListBucket
             Effect: Allow
             Resource:
-              - !Join ["", [!GetAtt DustinToffComBucket.Arn, "/*"]]
+              - !Sub "${DustinToffComBucket.Arn}/*"
               - !GetAtt DustinToffComBucket.Arn
             Principal:
               Service: cloudfront.amazonaws.com
@@ -61,11 +84,23 @@ Resources:
   # Deployment
   S3UploadLambdaLayer:
     Type: AWS::Serverless::LayerVersion
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "s3-upload custom-resource layer used by S3UploadLambda"
+        mutable: change-with-constraints
+        mutability:
+          LayerName: must-never-change
     Properties:
       LayerName: dustintoff-com-s3-upload
       ContentUri: "../node_modules/s3-upload-custom-resource-lambda-layer/dist/layer.zip"
   S3UploadLambda:
     Type: AWS::Serverless::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Uploads the built site files to the website bucket during deploy"
+        must:
+          - "S3 access stays scoped to the website bucket only"
+        mutable: change-with-constraints
     Properties:
       Description: Uploads dustintoff.com website files to S3 for deployment.
       Tags:
@@ -81,6 +116,12 @@ Resources:
             BucketName: !Ref DustinToffComBucket
   DeployWebsite:
     Type: Custom::UploadFilesToS3
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Custom resource that triggers the site upload on every deploy"
+        must:
+          - "ContentVersion must change on every deploy or files are not re-uploaded"
+        mutable: change-with-constraints
     Properties:
       ServiceToken: !GetAtt S3UploadLambda.Arn
       BucketName: !Ref DustinToffComBucket
@@ -89,6 +130,12 @@ Resources:
   # CloudFront
   CloudFrontDistribution:
     Type: AWS::CloudFront::Distribution
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Serves dustintoff.com and www.dustintoff.com from the private bucket; also answers mta-sts.dustintoff.com and mta-sts.dustindoloff.com so the MTA-STS policies are fetchable"
+        must:
+          - "Keep the OAC origin, redirect-to-https, and the mta-sts aliases"
+        mutable: change-with-constraints
     Properties:
       Tags:
         - Key: Name
@@ -125,6 +172,10 @@ Resources:
           SslSupportMethod: sni-only
   CloudFrontOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Origin access control letting CloudFront read the private bucket"
+        mutable: change-with-constraints
     Properties:
       OriginAccessControlConfig:
         Name: dustintoff.com
@@ -136,6 +187,16 @@ Resources:
   # Certificate
   DustinToffComCertificate:
     Type: AWS::CertificateManager::Certificate
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "TLS certificate for dustintoff.com, *.dustintoff.com, and mta-sts.dustindoloff.com"
+        must:
+          - "DNS validation stays against the dustintoff.com and dustindoloff.com hosted zones"
+        mutable: change-with-constraints
+        mutability:
+          DomainName: must-never-change
+          SubjectAlternativeNames: must-never-change
+          DomainValidationOptions: must-never-change
     Properties:
       DomainName: dustintoff.com
       SubjectAlternativeNames:
@@ -147,10 +208,21 @@ Resources:
           HostedZoneId: !Ref DomainHostedZoneId
         - DomainName: !Ref DustindoloffMtaStsDomain
           HostedZoneId: !Ref DustindoloffHostedZoneId
+      Tags:
+        - Key: Name
+          Value: dustintoff.com
 
   # Domain
   DustinToffComDomainName:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias record pointing dustintoff.com at the distribution"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref RootDomain
@@ -162,6 +234,14 @@ Resources:
         DNSName: !GetAtt CloudFrontDistribution.DomainName
   WwwDustinToffComDomainName:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias record pointing www.dustintoff.com at the distribution"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref WwwDomain
@@ -173,6 +253,16 @@ Resources:
         DNSName: !GetAtt CloudFrontDistribution.DomainName
   MtaStsDomainName:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias record pointing mta-sts.dustintoff.com at the distribution for the MTA-STS policy file"
+        must:
+          - "Must stay on CloudFrontDistribution, which carries the mta-sts alias"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref MtaStsDomain
@@ -182,108 +272,229 @@ Resources:
         DNSName: !GetAtt CloudFrontDistribution.DomainName
   MtaStsTxtRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "MTA-STS policy id record for dustintoff.com"
+        must:
+          - "The id must change whenever the MTA-STS policy file changes, or senders keep the cached policy"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "_mta-sts.${RootDomain}"
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=STSv1; id=20261205215241"'
   SesVerificationRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES domain identity verification token for dustintoff.com"
+        must:
+          - "Token value must not change or the SES identity unverifies"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "_amazonses.${RootDomain}"
       Type: TXT
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - '"fQ8+Ot1q+AU/4Ua6ZFBVTGIhUhZiYZpyJ9qX89JjG6w="'
   SesDkimRecord6774:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES DKIM CNAME for dustintoff.com"
+        must:
+          - "Selector and target must not change or DKIM signing breaks"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "6774cvw73a5u7gjrend7qecyiqge2m3i._domainkey.${RootDomain}"
       Type: CNAME
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - 6774cvw73a5u7gjrend7qecyiqge2m3i.dkim.amazonses.com
   SesDkimRecord7n73:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES DKIM CNAME for dustintoff.com"
+        must:
+          - "Selector and target must not change or DKIM signing breaks"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "7n73o2tae3c5k4ctvxxvtdhfqvvk5os7._domainkey.${RootDomain}"
       Type: CNAME
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - 7n73o2tae3c5k4ctvxxvtdhfqvvk5os7.dkim.amazonses.com
   SesDkimRecordJv5k:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SES DKIM CNAME for dustintoff.com"
+        must:
+          - "Selector and target must not change or DKIM signing breaks"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "jv5kuxcur44g2ewjt3xxhqod53hc4fub._domainkey.${RootDomain}"
       Type: CNAME
-      TTL: 1800
+      TTL: "1800"
       ResourceRecords:
         - jv5kuxcur44g2ewjt3xxhqod53hc4fub.dkim.amazonses.com
   ZohoDkimRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Zoho DKIM TXT record (wildcard selector) for dustintoff.com"
+        must:
+          - "Selector and key must not change or Zoho DKIM signing breaks"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "wildcard._domainkey.${RootDomain}"
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm+fTmJCFPPzUt4vSrsFkFyiZ64c4KniZJgfgl6GVbpNkzeYeXRgmIvVzilKFPhcZPF44e4EZjSBt2ApJmw3Wka4ozneAA9jqUt/tHEesWh7tPUTTF38zrj7pzhHdvRdLjAxLfncNz1" "asMcCDNV8qVDJ1d9hMpj/lWqGSaqUYdIH/Cx/oDxL2frmpRMO5kqQLQfpg7OZLPtc+P3hJRaCdk/eXh+a0LCRGchbEGvpwIx+N7zEgBkmwUgSF2TuMjyUBQYmjC0dkYivppeeBD8nc283rpo9SF+I1Y95xX+B1GGn3YCx9YW7Emm/mbCmQ4/l7YklWuc24OGpCwQHhOE" "L3owIDAQAB"'
   ZohoMailRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Apex MX routing inbound mail for dustintoff.com to Zoho"
+        must:
+          - "Keep pointing at Zoho while Zoho hosts the domain's mail"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref RootDomain
       Type: MX
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - 10 mx.zoho.com
         - 20 mx2.zoho.com
         - 50 mx3.zoho.com
   ApexTxtRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Apex TXT record: Google site verification plus SPF authorizing Zoho"
+        must:
+          - "Preserve both TXT values; dropping either breaks verification or mail authentication"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Ref RootDomain
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"google-site-verification=piRYbW7FS3RjU9nhRzRxBhdx5wUQ_eh8jiSCluueqhM"'
         - '"v=spf1 include:zohomail.com -all"'
   SesMailFromMxRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "MX for the SES custom MAIL FROM subdomain mail.dustintoff.com (bounce/feedback handling)"
+        must:
+          - "Keep pointing at SES feedback-smtp while mail.dustintoff.com is the MAIL FROM domain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "mail.${RootDomain}"
       Type: MX
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - 10 feedback-smtp.us-east-1.amazonses.com
   SesMailFromTxtRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "SPF for the SES custom MAIL FROM subdomain mail.dustintoff.com"
+        must:
+          - "Keep include:amazonses.com -all while SES sends for this domain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "mail.${RootDomain}"
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=spf1 include:amazonses.com -all"'
   DmarcRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "DMARC policy for dustintoff.com: reject, strict DKIM alignment"
+        must:
+          - "Do not weaken p=reject without re-checking every sender for the domain"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       Name: !Sub "_dmarc.${RootDomain}"
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=DMARC1; adkim=s; aspf=r; p=reject; sp=reject"'
   DnssecKmsKey:
     Type: AWS::KMS::Key
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Key-signing key for Route 53 DNSSEC on dustintoff.com"
+        must:
+          - "Key policy must keep granting dnssec-route53.amazonaws.com sign access or DNSSEC signing breaks"
+        mutable: change-with-constraints
+        mutability:
+          KeySpec: must-never-change
+          KeyUsage: must-never-change
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       Description: Route 53 DNSSEC KSK for dustintoff.com
       KeySpec: ECC_NIST_P256
@@ -324,13 +535,32 @@ Resources:
               - kms:GetPublicKey
               - kms:Sign
             Resource: "*"
+      Tags:
+        - Key: Name
+          Value: dustintoff.com
   DnssecKmsKeyAlias:
     Type: AWS::KMS::Alias
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Stable alias for the DNSSEC key-signing key"
+        mutable: change-with-constraints
+        mutability:
+          AliasName: must-never-change
     Properties:
       AliasName: alias/dnssec-dustintoff-com
       TargetKeyId: !Ref DnssecKmsKey
   DnssecKeySigningKey:
     Type: AWS::Route53::KeySigningKey
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Connects the KMS key to the hosted zone as its DNSSEC key-signing key"
+        must:
+          - "Must stay ACTIVE while the DS record is published at the registrar"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          KeyManagementServiceArn: must-never-change
+          Name: must-never-change
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
       KeyManagementServiceArn: !GetAtt DnssecKmsKey.Arn
@@ -338,12 +568,30 @@ Resources:
       Status: ACTIVE
   Dnssec:
     Type: AWS::Route53::DNSSEC
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Enables DNSSEC signing on the dustintoff.com hosted zone"
+        must:
+          - "The key-signing key must exist and be ACTIVE before signing is enabled"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
     DependsOn: DnssecKeySigningKey
     Properties:
       HostedZoneId: !Ref DomainHostedZoneId
 
   DustindoloffMtaStsDomainName:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias record pointing mta-sts.dustindoloff.com at the distribution for the MTA-STS policy file"
+        must:
+          - "Must stay on CloudFrontDistribution, which carries the mta-sts alias"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DustindoloffHostedZoneId
       Name: !Ref DustindoloffMtaStsDomain
@@ -353,10 +601,20 @@ Resources:
         DNSName: !GetAtt CloudFrontDistribution.DomainName
   DustindoloffMtaStsTxtRecord:
     Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "MTA-STS policy id record for dustindoloff.com, in the dustindoloff.com hosted zone"
+        must:
+          - "The id must change whenever the MTA-STS policy file changes, or senders keep the cached policy"
+        mutable: change-with-constraints
+        mutability:
+          HostedZoneId: must-never-change
+          Name: must-never-change
+          Type: must-never-change
     Properties:
       HostedZoneId: !Ref DustindoloffHostedZoneId
       Name: "_mta-sts.dustindoloff.com"
       Type: TXT
-      TTL: 300
+      TTL: "300"
       ResourceRecords:
         - '"v=STSv1; id=20261206091817"'

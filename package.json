@@ -5,16 +5,19 @@
   "scripts": {
     "dev-server": "parcel resources/html/index.html",
     "build": "parcel build resources/html/index.html && npm run copy-config",
+    "test": "node --test \"**/*.test.ts\"",
     "copy-config": "cp -R ./resources/static/. ./dist",
     "format": "prettier --write .",
     "format-check": "prettier --check .",
-    "build-and-test": "npm run build && npm run format-check",
+    "check-all": "npm run format-check && npm run test",
+    "build-and-test": "npm run build && npm run check-all",
     "deploy": "./scripts/deploy",
     "clean": "rm -rf dist/",
     "release": "npm run clean && npm run build && npm run deploy"
   },
   "license": "Apache-2.0",
   "devDependencies": {
+    "@aws/cloudformation-validate": "^1.17.1",
     "@parcel/transformer-sass": "^2.16.4",
     "parcel": "^2.16.4",
     "parcel-namer-custom": "^0.2.0",
