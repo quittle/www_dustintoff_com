@@ -22,6 +22,9 @@
     "**/*.png": {
       "contentType": "image/png"
     },
+    "**/*.ico": {
+      "contentType": "image/x-icon"
+    },
     "**/*.svg": {
       "contentType": "image/svg+xml"
     },
