@@ -32,6 +32,9 @@
     },
     "**/*.txt": {
       "contentType": "text/plain"
+    },
+    "**/*.ico": {
+      "contentType": "image/x-icon"
     }
   }
 }

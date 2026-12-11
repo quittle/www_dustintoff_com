@@ -1,12 +1,10 @@
 {
   "name": "www_dustintoff_com",
   "version": "1.0.0",
-  "browserslist": "defaults",
   "scripts": {
-    "dev-server": "parcel resources/html/index.html",
-    "build": "parcel build resources/html/index.html && npm run copy-config",
+    "dev-server": "vite",
+    "build": "vite build",
     "test": "node --test \"**/*.test.ts\"",
-    "copy-config": "cp -R ./resources/static/. ./dist",
     "format": "prettier --write .",
     "format-check": "prettier --check .",
     "check-all": "npm run format-check && npm run test",
@@ -18,15 +16,12 @@
   "license": "Apache-2.0",
   "devDependencies": {
     "@aws/cloudformation-validate": "^1.17.1",
-    "@parcel/transformer-sass": "^2.16.4",
-    "parcel": "^2.16.4",
-    "parcel-namer-custom": "^0.2.0",
-    "posthtml-doctype": "^1.1.1",
-    "posthtml-include": "^2.0.1",
     "prettier": "^3.9.10",
-    "s3-upload-custom-resource-lambda-layer": "^1.5.0"
-  },
-  "parcel-namer-custom": {
-    "resources/images/favicon\\.png": "favicon.png"
+    "s3-upload-custom-resource-lambda-layer": "^1.5.0",
+    "sass": "^1.109.0",
+    "vite": "^8.4.2",
+    "vite-plugin-favicon": "^2.0.0",
+    "vite-plugin-html-inject": "^1.2.0",
+    "vite-plugin-minify": "^4.0.0"
   }
 }
