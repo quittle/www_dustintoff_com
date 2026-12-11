@@ -29,7 +29,7 @@ Parameters:
 
 Metadata:
   com.aws.cloudformation.Context:
-    arch: "Static site: CloudFront (OAC) -> private S3 bucket; the s3-upload Lambda syncs dist/ into the bucket on deploy; ACM certificate for dustintoff.com, its wildcard, and mta-sts.dustindoloff.com; Route 53 alias records for apex/www and the mta-sts hostnames, mail records for Zoho (MX, DKIM) and SES (verification, DKIM, MAIL FROM) plus SPF, DMARC, and MTA-STS, and DNSSEC signed by a KMS key"
+    arch: "Static site: CloudFront (OAC) -> private S3 bucket; the s3-upload Lambda syncs dist/ into the bucket on deploy; ACM certificate for dustintoff.com, its wildcard, and mta-sts.dustindoloff.com; Route 53 alias records for apex/www and the mta-sts hostnames, mail records for Zoho (MX, DKIM) and SES (verification, DKIM, MAIL FROM) plus SPF, DMARC, and MTA-STS"
 
 Resources:
   # Bucket
@@ -482,104 +482,6 @@ Resources:
       TTL: "300"
       ResourceRecords:
         - '"v=DMARC1; adkim=s; aspf=r; p=reject; sp=reject"'
-  DnssecKmsKey:
-    Type: AWS::KMS::Key
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Key-signing key for Route 53 DNSSEC on dustintoff.com"
-        must:
-          - "Key policy must keep granting dnssec-route53.amazonaws.com sign access or DNSSEC signing breaks"
-        mutable: change-with-constraints
-        mutability:
-          KeySpec: must-never-change
-          KeyUsage: must-never-change
-    DeletionPolicy: Delete
-    UpdateReplacePolicy: Delete
-    Properties:
-      Description: Route 53 DNSSEC KSK for dustintoff.com
-      KeySpec: ECC_NIST_P256
-      KeyUsage: SIGN_VERIFY
-      KeyPolicy:
-        Version: "2012-10-17"
-        Statement:
-          - Sid: Enable IAM User Permissions
-            Effect: Allow
-            Principal:
-              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
-            Action: kms:*
-            Resource: "*"
-          - Sid: Allow Route 53 DNSSEC
-            Effect: Allow
-            Principal:
-              Service: dnssec-route53.amazonaws.com
-            Action:
-              - kms:DescribeKey
-              - kms:GetPublicKey
-              - kms:Sign
-            Resource: "*"
-          - Sid: Allow Route 53 DNSSEC grants
-            Effect: Allow
-            Principal:
-              Service: dnssec-route53.amazonaws.com
-            Action: kms:CreateGrant
-            Resource: "*"
-            Condition:
-              Bool:
-                kms:GrantIsForAWSResource: "true"
-          - Sid: Allow Deploy Role DNSSEC
-            Effect: Allow
-            Principal:
-              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:role/www.dustintoff.com-deploy"
-            Action:
-              - kms:DescribeKey
-              - kms:GetPublicKey
-              - kms:Sign
-            Resource: "*"
-      Tags:
-        - Key: Name
-          Value: dustintoff.com
-  DnssecKmsKeyAlias:
-    Type: AWS::KMS::Alias
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Stable alias for the DNSSEC key-signing key"
-        mutable: change-with-constraints
-        mutability:
-          AliasName: must-never-change
-    Properties:
-      AliasName: alias/dnssec-dustintoff-com
-      TargetKeyId: !Ref DnssecKmsKey
-  DnssecKeySigningKey:
-    Type: AWS::Route53::KeySigningKey
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Connects the KMS key to the hosted zone as its DNSSEC key-signing key"
-        must:
-          - "Must stay ACTIVE while the DS record is published at the registrar"
-        mutable: change-with-constraints
-        mutability:
-          HostedZoneId: must-never-change
-          KeyManagementServiceArn: must-never-change
-          Name: must-never-change
-    Properties:
-      HostedZoneId: !Ref DomainHostedZoneId
-      KeyManagementServiceArn: !GetAtt DnssecKmsKey.Arn
-      Name: dnssec_ksk
-      Status: ACTIVE
-  Dnssec:
-    Type: AWS::Route53::DNSSEC
-    Metadata:
-      com.aws.cloudformation.Context:
-        why: "Enables DNSSEC signing on the dustintoff.com hosted zone"
-        must:
-          - "The key-signing key must exist and be ACTIVE before signing is enabled"
-        mutable: change-with-constraints
-        mutability:
-          HostedZoneId: must-never-change
-    DependsOn: DnssecKeySigningKey
-    Properties:
-      HostedZoneId: !Ref DomainHostedZoneId
-
   DustindoloffMtaStsDomainName:
     Type: AWS::Route53::RecordSet
     Metadata:
