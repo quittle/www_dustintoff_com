@@ -5,7 +5,7 @@ import { CompositeEngine, TemplateFile } from "@aws/cloudformation-validate";
 void test("CloudFormation template validates", () => {
   const engine = new CompositeEngine();
   // I9001 flags create-only properties. They are inherent to this
-  // template (bucket name, certificate domain, DNSSEC key) and
+  // template (bucket name, certificate domain) and
   // removing them would replace live resources, so the rule is
   // excluded. Every other diagnostic, INFO included, fails.
   const result = engine.validateTemplate(
