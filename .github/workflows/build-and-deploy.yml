@@ -23,7 +23,7 @@ jobs:
           npm ci
           npm run build-and-test
       - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.1
+        uses: aws-actions/configure-aws-credentials@v6.3.3
         if: github.ref == 'refs/heads/main'
         with:
           role-to-assume: arn:aws:iam::915290536872:role/www.dustintoff.com-deploy
