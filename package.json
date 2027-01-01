@@ -18,7 +18,7 @@
     "@aws/cloudformation-validate": "^1.17.1",
     "prettier": "^3.9.10",
     "s3-upload-custom-resource-lambda-layer": "^1.5.0",
-    "sass": "^1.109.0",
+    "sass": "^2.3.0",
     "vite": "^8.4.2",
     "vite-plugin-favicon": "^2.0.0",
     "vite-plugin-html-inject": "^1.2.0",
